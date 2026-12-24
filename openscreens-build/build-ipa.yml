@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel]
+        runner: [macos-26, macos-26-intel, xcode-27]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -39,6 +39,16 @@ jobs:
           sed -i '' 's/UInt32(source\[i \* 4\])/UInt32(source.load(fromByteOffset: i * 4, as: UInt8.self))/; s/UInt32(source\[i \* 4 + 1\])/UInt32(source.load(fromByteOffset: i * 4 + 1, as: UInt8.self))/; s/UInt32(source\[i \* 4 + 2\])/UInt32(source.load(fromByteOffset: i * 4 + 2, as: UInt8.self))/; s/destination\[i \* bytesPerPixel + byte\] = UInt8(truncatingIfNeeded: value >> UInt32(shift))/destination.storeBytes(of: UInt8(truncatingIfNeeded: value >> UInt32(shift)), toByteOffset: i * bytesPerPixel + byte, as: UInt8.self)/' "$G"
           grep -n "load(fromByteOffset: i \* 4" "$G"
           grep -n "storeBytes" "$G"
+          # iOS 27-only APIs (UIHingeInteraction, scene accessory,
+          # reservedRegions) do not exist in the Xcode 26 SDK. On older
+          # Xcode stub them out (hinge/external-display features off,
+          # core remote desktop unchanged); Xcode 27 keeps them.
+          XV=$(xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1)
+          echo "Xcode major: $XV"
+          if [ "$XV" -lt 27 ]; then
+            echo 'aW1wb3J0IHBhdGhsaWIsIHJlLCBzeXMKcm9vdCA9IHBhdGhsaWIuUGF0aChzeXMuYXJndlsxXSBpZiBsZW4oc3lzLmFyZ3YpID4gMSBlbHNlICcuJykKZGVmIGVkaXQocmVsLCBmbik6CiAgICBwID0gcm9vdCAvIHJlbAogICAgcyA9IHAucmVhZF90ZXh0KCkKICAgIHMyID0gZm4ocykKICAgIGFzc2VydCBzMiAhPSBzLCBmJ25vIGNoYW5nZToge3JlbH0nCiAgICBwLndyaXRlX3RleHQoczIpCiAgICBwcmludCgncGF0Y2hlZCcsIHJlbCkKCiMgRGV2aWNlSGluZ2U6IGRyb3AgVUlIaW5nZUludGVyYWN0aW9uIGxpc3RlbmVyCmVkaXQoJ1BhY2thZ2VzL09wZW5TY3JlZW5zS2l0L1NvdXJjZXMvT3BlblNjcmVlbnNVSS9BcHAvRGV2aWNlSGluZ2UraU9TLnN3aWZ0JywKICAgICBsYW1iZGEgczogcy5yZXBsYWNlKCcnJyAgICAgICAgaWYgI2F2YWlsYWJsZShpT1MgMjcuMSwgKikgewogICAgICAgICAgICB2aWV3LmFkZEludGVyYWN0aW9uKFVJSGluZ2VJbnRlcmFjdGlvbiB7IF8sIHVwZGF0ZSBpbgogICAgICAgICAgICAgICAgaWYgdXBkYXRlLmhpbmdlICE9IG5pbCB7CiAgICAgICAgICAgICAgICAgICAgRGV2aWNlSGluZ2Uuc2hhcmVkLnJlcG9ydGVkKCkKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfSkKICAgICAgICB9CicnJywgJyAgICAgICAgLy8gVUlIaW5nZUludGVyYWN0aW9uIG5lZWRzIGlPUyAyNy4xIFNESzsgc3R1YmJlZCBmb3Igb2xkZXIgWGNvZGUuXG4nKSkKCiMgRXh0ZXJuYWxEaXNwbGF5OiByZWdpc3Rlci91bnJlZ2lzdGVyIG5vLW9wCmRlZiBleHQocyk6CiAgICBzID0gcmUuc3ViKHInICAgIHByaXZhdGUgZnVuYyByZWdpc3RlclwoXCkgXHsuKj9cbiAgICBcfVxuJywgJyAgICBwcml2YXRlIGZ1bmMgcmVnaXN0ZXIoKSB7IC8qIHNjZW5lIGFjY2Vzc29yeSBuZWVkcyBpT1MgMjcgU0RLICovIH1cbicsIHMsIGZsYWdzPXJlLlMsIGNvdW50PTEpCiAgICBzID0gcmUuc3ViKHInICAgIHByaXZhdGUgZnVuYyB1bnJlZ2lzdGVyXChcKSBcey4qP1xuICAgIFx9XG4nLCAnICAgIHByaXZhdGUgZnVuYyB1bnJlZ2lzdGVyKCkgeyByZWdpc3RyYXRpb24gPSBuaWwgfVxuJywgcywgZmxhZ3M9cmUuUywgY291bnQ9MSkKICAgIHJldHVybiBzCmVkaXQoJ1BhY2thZ2VzL09wZW5TY3JlZW5zS2l0L1NvdXJjZXMvT3BlblNjcmVlbnNVSS9BcHAvRXh0ZXJuYWxEaXNwbGF5K2lPUy5zd2lmdCcsIGV4dCkKCiMgUmVtb3RlQ2FudmFzOiBvY2NsdXNpb25zIGVtcHR5ICsgaGluZ2Ugb2JzZXJ2ZXIgcmVtb3ZlZApkZWYgY2FudmFzKHMpOgogICAgcyA9IHMucmVwbGFjZSgnb2NjbHVzaW9ucyA9IHJlc2VydmVkUmVnaW9ucyhraW5kOiAub2NjbHVzaW9uKS5tYXAoXFwuZnJhbWUpJywgJ29jY2x1c2lvbnMgPSBbXScpCiAgICBzID0gcmUuc3ViKHInICAgICAgICBsZXQgaW50ZXJhY3Rpb24gPSBVSUhpbmdlSW50ZXJhY3Rpb24gXHsuKj8gICAgICAgIGFkZEludGVyYWN0aW9uXChpbnRlcmFjdGlvblwpXG4nLCAnICAgICAgICAvLyBVSUhpbmdlSW50ZXJhY3Rpb24gbmVlZHMgaU9TIDI3LjEgU0RLOyBzdHViYmVkLlxuJywgcywgZmxhZ3M9cmUuUywgY291bnQ9MSkKICAgIHJldHVybiBzCmVkaXQoJ1BhY2thZ2VzL09wZW5TY3JlZW5zS2l0L1NvdXJjZXMvT3BlblNjcmVlbnNVSS9DYW52YXMvUmVtb3RlQ2FudmFzK2lPUy5zd2lmdCcsIGNhbnZhcykKCiMgU2Vzc2lvblNjcmVlbjogY2FtZXJhUmVnaW9ucyBlbXB0eQpkZWYgc2VzcyhzKToKICAgIHJldHVybiByZS5zdWIocicgICAgICAgIHJldHVybiBnZW9tZXRyeVwucmVzZXJ2ZWRSZWdpb25zXChraW5kOiBcLm9jY2x1c2lvbi4qP1xuICAgICAgICBcfVxuJywgJyAgICAgICAgcmV0dXJuIFtdXG4nLCBzLCBmbGFncz1yZS5TLCBjb3VudD0xKQplZGl0KCdQYWNrYWdlcy9PcGVuU2NyZWVuc0tpdC9Tb3VyY2VzL09wZW5TY3JlZW5zVUkvU2Vzc2lvbi9TZXNzaW9uU2NyZWVuK2lPUy5zd2lmdCcsIHNlc3MpCnByaW50KCdhbGwgcGF0Y2hlZCcpCg==' | base64 -d > /tmp/patch_ios27.py
+            python3 /tmp/patch_ios27.py .
+          fi
           printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > Apps/iOS/OpenScreens.entitlements
       - name: Build unsigned for device
         working-directory: src
