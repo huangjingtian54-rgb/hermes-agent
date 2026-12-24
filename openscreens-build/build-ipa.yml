@@ -7,7 +7,11 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Clone OpenScreens
@@ -62,16 +66,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "openscreens-${{ github.run_number }}" src/OpenScreens.ipa \
-            --repo "${{ github.repository }}" \
-            --title "OpenScreens unsigned IPA" \
-            --notes "Unsigned build for LiveContainer. Bundle id com.huangjingtian.openscreens."
+          TAG="openscreens-${{ github.run_number }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "${{ github.repository }}" \
+              --title "OpenScreens unsigned IPA" \
+              --notes "Unsigned build for LiveContainer. Bundle id com.huangjingtian.openscreens."
+          gh release upload "$TAG" src/OpenScreens.ipa --repo "${{ github.repository }}" --clobber
       - name: Publish build log on failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           { grep -E "error:" src/build.log | head -50; echo ---TAIL---; tail -200 src/build.log; } > build-tail.log 2>/dev/null || echo "no build.log" > build-tail.log
-          gh release create "openscreens-log-${{ github.run_number }}" build-tail.log --repo "${{ github.repository }}" --title "OpenScreens build log" --notes "failure log" || true
+          TAG="openscreens-log-${{ github.run_number }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "OpenScreens build log" --notes "failure log" || true
+          gh release upload "$TAG" build-tail.log --repo "${{ github.repository }}" --clobber || true
 permissions:
   contents: write
