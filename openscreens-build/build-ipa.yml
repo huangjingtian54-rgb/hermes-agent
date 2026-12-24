@@ -22,6 +22,12 @@ jobs:
         working-directory: src
         run: |
           sed -i '' 's/com.burakgon.openscreens/com.huangjingtian.openscreens/' Config/Base.xcconfig
+          # Older Swift (macos-26 runner Xcode) cannot resolve local var
+          # groupTags shadowing method groupTags(for:) in availableTags.
+          # Rename the local variable; behaviour unchanged.
+          F=Packages/OpenScreensKit/Sources/OpenScreensCore/Store/LibraryStore.swift
+          sed -i '' 's/let groupTags = group(of: computer)/let ownGroupTags = group(of: computer)/; s/Set(groupTags\.map/Set(ownGroupTags.map/; s/return (group: groupTags,/return (group: ownGroupTags,/' "$F"
+          grep -n "ownGroupTags" "$F"
           printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > Apps/iOS/OpenScreens.entitlements
       - name: Build unsigned for device
         working-directory: src
@@ -65,7 +71,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tail -200 src/build.log > build-tail.log 2>/dev/null || echo "no build.log" > build-tail.log
+          { grep -E "error:" src/build.log | head -50; echo ---TAIL---; tail -200 src/build.log; } > build-tail.log 2>/dev/null || echo "no build.log" > build-tail.log
           gh release create "openscreens-log-${{ github.run_number }}" build-tail.log --repo "${{ github.repository }}" --title "OpenScreens build log" --notes "failure log" || true
 permissions:
   contents: write
