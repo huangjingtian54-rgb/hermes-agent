@@ -4,8 +4,11 @@ on:
   push:
     branches: [openscreens-build]
   workflow_dispatch:
+
 jobs:
   build:
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -15,47 +18,45 @@ jobs:
     steps:
       - name: Clone OpenScreens
         run: git clone --depth 1 https://github.com/burakgon/OpenScreens.git src
-
       - name: Inspect Xcode versions
         run: |
           ls /Applications | grep -i xcode || true
           xcodebuild -version || true
           xcrun --sdk iphoneos --show-sdk-version || true
           swift --version || true
-
-      - name: Select latest Xcode (27 preferred)
+      - name: Select Xcode 27 only
         run: |
           X27=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode-27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$X27" ]; then sudo xcode-select -s "$X27/Contents/Developer"; fi
+          if [ -z "$X27" ]; then echo "Xcode 27 not found"; ls /Applications | grep -i xcode; exit 1; fi
+          sudo xcode-select -s "$X27/Contents/Developer"
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-
       - name: Inspect project
         run: |
           ls -la src
           find src -maxdepth 3 \( -name '*.xcodeproj' -o -name '*.xcworkspace' -o -name 'project.yml' -o -name 'Package.swift' \)
           grep -R "TARGETED_DEVICE_FAMILY\|IPHONEOS_DEPLOYMENT_TARGET\|SUPPORTED_PLATFORMS\|PRODUCT_BUNDLE_IDENTIFIER" -n src --include='*.pbxproj' --include='*.yml' --include='*.yaml' | head -100 || true
-
       - name: Generate project if XcodeGen
         run: |
-          if [ -f src/project.yml ]; then
-            brew install xcodegen || true
-            (cd src && xcodegen generate)
-          fi
-
-      - name: Patch full hinge (iPhone+iPad+Mac+vision) + iOS27
+          if [ -f src/project.yml ]; then brew install xcodegen || true; (cd src && xcodegen generate); fi
+      - name: Patch full hinge + iOS27 (python)
         run: |
-          echo 'aW1wb3J0IHBhdGhsaWIsIHJlLCBwbGlzdGxpYgpyb290PXBhdGhsaWIuUGF0aCgnc3JjJykKZm9yIHAgaW4gcm9vdC5yZ2xvYignKiovcHJvamVjdC5wYnhwcm9qJyk6CiAgICBzPXAucmVhZF90ZXh0KGVycm9ycz0naWdub3JlJyk7IG89cwkKICAgIHM9cmUuc3ViKHInVEFSR0VURURfREVWSUNFX0ZBTUlMWSA9IFwiW15cIl0qXCI7JywgJ1RBUkdFVEVEX0RFVklDRV9GQU1JTFkgPSBcIjEsMiw2LDdcIjsnLCBzKQogICAgcz1yZS5zdWIocidUQVJHRVRFZF9ERVZJQ0VfRkFNSUxZID0gW107XSo7JywgJ1RBUkdFVEVEX0RFVklDRV9GQU1JTFkgPSBcIjEsMiw2LDdcIjsnLCBzKQogICAgcz1yZS5zdWIocidJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCkPSBbXjsqOycsICdJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCkPSAyNy4wOycsIHMpCiAgICBzPXJlLnN1YihyJ01BQ09TWF9ERVBMT1lNRU5UX1RBUkdFVCkPSBbXjsqOycsICdNQUNPU1hfREVQTE9ZTUVOVF9UQVJHRVQgPSAyNy4wOycsIHMpCiAgICBzPXJlLnN1YihyJ1hST1NfREVQTE9ZTUVOVF9UQVJHRVQgPSBbXjsqOycsICdYUk9TX0RFUExPWU1FTlRfVEFSR0VUICk9IDI3LjA7JywgcykKICAgIHM9cmUuc3ViKHInU1VQUE9SVEVEX1BMQVRGT1JNUyA9IFwiW15cIl0qXCI7JywgJ1NVUFBPUlRFZF9QTEFURk9STVMgPSBcImlwaG9uZW9zIGlwaG9uZXNpbXVsYXRvciBtYWNvc3ggeHJvcyB4cnNpbXVsYXRvclwiOycsIHMpCiAgICBmb3Iga2V5LCB2YWwgaW4gWyggJ1NVUFBPUlRTX01BQ0NBVEFMWVNUJywnWUVTJywnU1VQUE9SVFNfTUFDX0RFU0lHTkVEX0ZPUl9JUEhPTkVfSVBBRCcsJ1lFUycpLCAoJ1NVUFBPUlRTX1hSX0RFU0lHTkVEX0ZPUl9JUEhPTkVfSVBBRCcsJ1lFUycpLCAoJ0NPREVfU0lHTklOR19BTExPV0VEJywnTk8nKSwgKCdDT0RFX1NJR05JTkdfUkVRVUlSRUQnLCdOTycpLCAoJ0NPREVfU0lHTl9TVFrsRSAnLCdNYW51YWwnKSwgKCdERVZFTE9QTUVOVF9URUFNJywnXCJcIicpXToKICAgICAgICBpZiByZS5zZWFyY2goa2V5K3InID0gW107XSo7Jywgcyk6IHM9cmUuc3ViKGtleStyJyA9IFteO10qOycsIGtleSsnID0gJyt2YWwrJzsnLCBzKQogICAgICAgIGVsc2U6IHM9cy5yZXBsYWNlKCdJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCkPSAyNy4wOycsICdJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCkPSAyNy4wO1xuCQkJCScra2V5KycgPSAnK3ZhbCsnOycpCiAgICBpZiBzIT1vOiBwLndyaXRlX3RleHQocyksIHByaW50KCdwwYXRjaGVkJyxwKQpmb3IgcCBpbiByb290LnJnbG9iKCcqLnBsaXN0Jyk6CiAgICB0cnk6CiAgICAgICAgd2l0aCBwLm9wZW4oJ3JiJykgYXMgZjogZD1wbGlzdGxpYi5sb2FkKGYpCiAgICBleGNlcHQgRXhjZXB0aW9uOiBjb250aW51ZQogICAgaWYgaXNpbnN0YW5jZShkLGRpY3QpIGFuZCAoJ1VJQVBwbGljYXRpb25TY2VuZU1hbmlmZXN0JyBpbiBkIG9yICdDRkJ1bmRsZU5hbWUnIGluIGQpOgogICAgICAgIGRbJ1VJRFREZXZpY2VGaW1pbHknXT1bMSwyLDYsN10KICAgICAgICBkWydVSUJlcXVpcmVzRnVsbFNjcmVlbiddPUZhbHNlCiAgICAgICAgZDsnVUlTdXBwb3J0ZWRJbnRlcmZhY2VPcmllbnRhdGlvbnMnXT1bJ1VJSW50ZXJmYWNlT3JpZW50YXRpb25Qb3J0cmFpdCcsJ1VJSW50ZXJmYWNlT3JpZW50YXRpb25Qb3J0cmFpdFVwc2lkZURvd24nLCdVSUludGVyZmFjZU9yaWVudGF0aW9uTGFuZHNjYXBlTGVmdCcsJ1VJSW50ZXJmYWNlT3JpZW50YXRpb25MYW5kc2NhcGVPcmlnaHQnXQogICAgICAgIGRbJ1VJU3VwcG9ydGVkSW50ZXJmYWNlT3JpZW50YXRpb25zfm9yYWRpZW50YXRpb25zfm9yYWRpZW50YXRpb25zfm9yYWRpZW50YXRpb25zfmlwYWQnXT1kWydVSUVzdXBwb3J0ZWRJbnRlcmZhY2VPcmllbnRhdGlvbnMnXQogICAgICAgIHdpdGggcC5vcGVuKCd3YicpIGFzIGY6IHBsaXN0bGliLmR1bXAoZCwgZikKICAgICAgICBwcmludCgncGxpc3QnLHApCg==' | base64 -d > /tmp/patch.py
+          echo 'aW1wb3J0IHBhdGhsaWIsIHJlLCBwbGlzdGxpYgpyb290PXBhdGhsaWIuUGF0aCgnc3JjJykKZm9yIHAgaW4gcm9vdC5yZ2xvYignKiovcHJvamVjdC5wYnhwcm9qJyk6CiAgICBzPXAucmVhZF90ZXh0KGVycm9ycz0naWdub3JlJyk7IG89cwogICAgcz1yZS5zdWIocidUQVJHRVRFZF9ERVZJQ0VfRkFNSUxZID0gXCIoW15cIiwgIl0pXCI7JywgJ1RBUkdFVEVEX0RFVklDRV9GQU1JTFkgPSBcIjEsMiw2LDdcIjsnLCBzKQogICAgcz1yZS5zdWIocidUQVJHRVRFZF9ERVZJQ0VfRkFNSUxZID0gKFteO10qKTsnLCByJ1RBUkdFVEVEX0RFVklDRV9GQU1JTFkgPSBcIjEsMiw2LDdcIjsnLCBzKQogICAgZm9yIGtleSBpbiBbJ0lQSE9ORU9TX0RFUExPWU1FTlRfVEFSR0VUJywgJ01BQ09TWF9ERVBMT1lNRU5UX1RBUkdFVCcsICdYUk9TX0RFUExPWU1FTlRfVEFSR0VUJ10KICAgICAgICBzPXJlLnN1YihyZiJ7a2V5fSA9IFteO10qOycsIGYie2tleX0gPSAyNy4wOycsIHMpCiAgICBmb3Iga2V5LCB2YWwgaW4gWyggJ1NVUFBPUlRTX01BQ0NBVEFMWVNUJywnWUVTJywnU1VQUE9SVFNfTUFDX0RFU0lHTkVEX0ZPUl9JUEhPTkVfSVBBRCcsJ1lFUycpLCAoJ1NVUFBPUlRTX1hSX0RFU0lHTkVEX0ZPUl9JUEhPTkVfSVBBRCcsJ1lFUycpLCAoJ0NPREVfU0lHTklOR19BTExPV0VEJywnTk8nKSwgKCdDT0RFX1NJR05JTkdfUkVRVUlSRUQnLCdOTycpLCAoJ0NPREVfU0lHTl9TVFrsRSAnLCdNYW51YWwnKSwgKCdERVZFTE9QTUVOVF9URUFNJywnXCJcIicpXToKICAgICAgICBpZiByZS5zZWFyY2goa2V5K3InID0gW107XSo7Jywgcyk6IHM9cmUuc3ViKGtleStyJyA9IFteO10qOycsIGtleSsnID0gJyt2YWwrJzsnLCBzKQogICAgICAgIGVsc2U6IHM9cy5yZXBsYWNlKCdJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCkPSAyNy4wOycsICdJUEhPTkVPU19ERVBMT1lNRU5UX1RBUkdFVCkPSAyNy4wO1xuCQkJCScra2V5KycgPSAnK3ZhbCsnOycpCiAgICBpZiBzIT1vOiBwLndyaXRlX3RleHQocyksIHByaW50KCdwwYXRjaGVkJyxwKQpmb3IgcCBpbiByb290LnJnbG9iKCcqLnBsaXN0Jyk6CiAgICB0cnk6CiAgICAgICAgd2l0aCBwLm9wZW4oJ3JiJykgYXMgZjogZD1wbGlzdGxpYi5sb2FkKGYpCiAgICBleGNlcHQgRXhjZXB0aW9uOiBjb250aW51ZQogICAgaWYgaXNpbnN0YW5jZShkLGRpY3QpIGFuZCAoJ1VJQVBwbGljYXRpb25TY2VuZU1hbmlmZXN0JyBpbiBkIG9yICdDRkJ1bmRsZU5hbWUnIGluIGQpOgogICAgICAgIGRbJ1VJRFREZXZpY2VGaW1pbHknXT1bMSwyLDYsN10KICAgICAgICBkWydVSUJlcXVpcmVzRnVsbFNjcmVlbiddPUZhbHNlCiAgICAgICAgZDsnVUlTdXBwb3J0ZWRJbnRlcmZhY2VPcmllbnRhdGlvbnMnXT1bJ1VJSW50ZXJmYWNlT3JpZW50YXRpb25Qb3J0cmFpdCcsJ1VJSW50ZXJmYWNlT3JpZW50YXRpb25Qb3J0cmFpdFVwc2lkZURvd24nLCdVSUludGVyZmFjZU9yaWVudGF0aW9uTGFuZHNjYXBlTGVmdCcsJ1VJSW50ZXJmYWNlT3JpZW50YXRpb25MYW5kc2NhcGVPcmlnaHQnXQogICAgICAgIGRbJ1VJU3VwcG9ydGVkSW50ZXJmYWNlT3JpZW50YXRpb25zfm9yYWRpZW50YXRpb25zfm9yYWRpZW50YXRpb25zfm9yYWRpZW50YXRpb25zfmlwYWQnXT1kWydVSUVzdXBwb3J0ZWRJbnRlcmZhY2VPcmllbnRhdGlvbnMnXQogICAgICAgIHdpdGggcC5vcGVuKCd3YicpIGFzIGY6IHBsaXN0bGliLmR1bXAoZCwgZikKICAgICAgICBwcmludCgncGxpc3QnLHApCg==' | base64 -d > /tmp/patch.py
           python3 /tmp/patch.py || true
           grep -R "TARGETED_DEVICE_FAMILY\|IPHONEOS_DEPLOYMENT_TARGET" -n src --include='*.pbxproj' | head -50 || true
-
+      - name: Patch bundle id to unique (avoid provisioning clash)
+        run: |
+          grep -R "PRODUCT_BUNDLE_IDENTIFIER" -n src --include='*.pbxproj' | head -20 || true
+          find src -name project.pbxproj -exec sed -i '' -E 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/PRODUCT_BUNDLE_IDENTIFIER = com.huangjingtian.openscreens;/g' {} +
+          grep -R "PRODUCT_BUNDLE_IDENTIFIER" -n src --include='*.pbxproj' | head -20 || true
+      - name: Add iOS27 API stubs if needed (no-op placeholder)
+        run: echo "stubs placeholder - add files under src if compile errors show missing iOS27 symbols"
       - name: List schemes
         run: |
           cd src
           PROJ=$(find . -maxdepth 2 -name '*.xcodeproj' | head -1)
           echo "PROJ=$PROJ" >> $GITHUB_ENV
           xcodebuild -list -project "$PROJ"
-
       - name: Build unsigned (iphoneos, iOS27, full hinge)
         run: |
           cd src
@@ -63,7 +64,6 @@ jobs:
           echo "SCHEME=$SCHEME"
           set -o pipefail
           xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DD" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" TARGETED_DEVICE_FAMILY="1,2,6,7" IPHONEOS_DEPLOYMENT_TARGET=27.0 SUPPORTS_MACCATALYST=YES SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD=YES SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD=YES clean build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -120
-
       - name: Package IPA
         if: success()
         run: |
@@ -74,7 +74,6 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" || true
           mkdir -p "$RUNNER_TEMP/Payload" && cp -R "$APP" "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP" && zip -qry OpenScreens-unsigned.ipa Payload && ls -lh OpenScreens-unsigned.ipa && shasum -a 256 OpenScreens-unsigned.ipa
-
       - name: Upload IPA
         if: success()
         uses: actions/upload-artifact@v4
@@ -82,7 +81,6 @@ jobs:
           name: OpenScreens-unsigned-ipa-${{ matrix.runner }}
           path: ${{ runner.temp }}/OpenScreens-unsigned.ipa
           retention-days: 30
-
       - name: Upload log
         if: always()
         uses: actions/upload-artifact@v4
@@ -90,3 +88,12 @@ jobs:
           name: build-log-${{ matrix.runner }}
           path: ${{ runner.temp }}/build.log
           retention-days: 14
+      - name: Publish release with IPA
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="openscreens-v8-${{ github.run_number }}"
+          cp "$RUNNER_TEMP/OpenScreens-unsigned.ipa" ./OpenScreens-unsigned.ipa || true
+          cp "$RUNNER_TEMP/build.log" ./build.log || true
+          gh release create "$TAG" OpenScreens-unsigned.ipa build.log --repo ${{ github.repository }} --title "OpenScreens v8 xcode-27 run ${{ github.run_number }}" --notes "Unsigned IPA, iOS27, full hinge 1,2,6,7, Xcode27 only, runner ${{ matrix.runner }}" || gh release upload "$TAG" OpenScreens-unsigned.ipa build.log --repo ${{ github.repository }} --clobber
