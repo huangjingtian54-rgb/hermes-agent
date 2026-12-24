@@ -1,0 +1,57 @@
+name: Build OpenScreens IPA
+
+on:
+  push:
+    branches: [openscreens-build]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Clone OpenScreens
+        run: git clone --depth 1 https://github.com/burakgon/OpenScreens.git src
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Patch bundle id and drop iCloud entitlement
+        working-directory: src
+        run: |
+          sed -i '' 's/com.burakgon.openscreens/com.huangjingtian.openscreens/' Config/Base.xcconfig
+          printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > Apps/iOS/OpenScreens.entitlements
+      - name: Build unsigned for device
+        working-directory: src
+        run: >-
+          xcodebuild build
+          -project OpenScreens.xcodeproj
+          -scheme "OpenScreens iOS"
+          -destination "generic/platform=iOS"
+          -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO
+      - name: Package IPA
+        working-directory: src
+        run: |
+          APP=$(find build -name "OpenScreens.app" -path "*Release-iphoneos*" | head -1)
+          echo "APP=$APP"
+          ls -la "$APP"
+          file "$APP/OpenScreens"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry OpenScreens.ipa Payload
+          ls -lh OpenScreens.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenScreens-ipa
+          path: src/OpenScreens.ipa
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "openscreens-${{ github.run_number }}" src/OpenScreens.ipa \
+            --repo "${{ github.repository }}" \
+            --title "OpenScreens unsigned IPA" \
+            --notes "Unsigned build for LiveContainer. Bundle id com.huangjingtian.openscreens."
+permissions:
+  contents: write
