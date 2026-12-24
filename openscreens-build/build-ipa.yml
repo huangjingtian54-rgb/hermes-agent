@@ -32,6 +32,13 @@ jobs:
           F=Packages/OpenScreensKit/Sources/OpenScreensCore/Store/LibraryStore.swift
           sed -i '' 's/let groupTags = group(of: computer)/let ownGroupTags = group(of: computer)/; s/Set(groupTags\.map/Set(ownGroupTags.map/; s/return (group: groupTags,/return (group: ownGroupTags,/' "$F"
           grep -n "ownGroupTags" "$F"
+          # Older Swift: ambiguous subscript on UnsafeRawBufferPointer /
+          # UnsafeMutableRawBufferPointer in RDPSessionDriver.convert
+          # (line 390). Use load/storeBytes; behaviour unchanged.
+          G=Packages/OpenScreensKit/Sources/OpenScreensCore/RDP/RDPSessionDriver.swift
+          sed -i '' 's/UInt32(source\[i \* 4\])/UInt32(source.load(fromByteOffset: i * 4, as: UInt8.self))/; s/UInt32(source\[i \* 4 + 1\])/UInt32(source.load(fromByteOffset: i * 4 + 1, as: UInt8.self))/; s/UInt32(source\[i \* 4 + 2\])/UInt32(source.load(fromByteOffset: i * 4 + 2, as: UInt8.self))/; s/destination\[i \* bytesPerPixel + byte\] = UInt8(truncatingIfNeeded: value >> UInt32(shift))/destination.storeBytes(of: UInt8(truncatingIfNeeded: value >> UInt32(shift)), toByteOffset: i * bytesPerPixel + byte, as: UInt8.self)/' "$G"
+          grep -n "load(fromByteOffset: i \* 4" "$G"
+          grep -n "storeBytes" "$G"
           printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > Apps/iOS/OpenScreens.entitlements
       - name: Build unsigned for device
         working-directory: src
