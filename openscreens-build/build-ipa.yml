@@ -21,17 +21,19 @@ jobs:
           printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > Apps/iOS/OpenScreens.entitlements
       - name: Build unsigned for device
         working-directory: src
-        run: >-
-          xcodebuild build
-          -project OpenScreens.xcodeproj
-          -scheme "OpenScreens iOS"
-          -destination "generic/platform=iOS"
-          -derivedDataPath build
-          CODE_SIGNING_ALLOWED=NO
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project OpenScreens.xcodeproj \
+            -scheme "OpenScreens iOS" \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO 2>&1 | tee build.log
       - name: Package IPA
         working-directory: src
         run: |
-          APP=$(find build -name "OpenScreens.app" -path "*Release-iphoneos*" | head -1)
+          APP=$(find build -name "OpenScreens.app" -path "*iphoneos*" | head -1); echo "found: $APP"; find build -name "*.app" | head
           echo "APP=$APP"
           ls -la "$APP"
           file "$APP/OpenScreens"
@@ -53,5 +55,12 @@ jobs:
             --repo "${{ github.repository }}" \
             --title "OpenScreens unsigned IPA" \
             --notes "Unsigned build for LiveContainer. Bundle id com.huangjingtian.openscreens."
+      - name: Publish build log on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -200 src/build.log > build-tail.log 2>/dev/null || echo "no build.log" > build-tail.log
+          gh release create "openscreens-log-${{ github.run_number }}" build-tail.log --repo "${{ github.repository }}" --title "OpenScreens build log" --notes "failure log" || true
 permissions:
   contents: write
