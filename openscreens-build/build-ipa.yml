@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel, xcode-27]
+        runner: [xcode-27]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -71,13 +71,14 @@ jobs:
           file "$APP/OpenScreens"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :DTXcode" "$APP/Info.plist" || true
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qry OpenScreens.ipa Payload
           ls -lh OpenScreens.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenScreens-ipa
+          name: OpenScreens-ipa-${{ matrix.runner }}
           path: src/OpenScreens.ipa
       - name: Publish release asset
         env:
@@ -88,7 +89,8 @@ jobs:
             gh release create "$TAG" --repo "${{ github.repository }}" \
               --title "OpenScreens unsigned IPA" \
               --notes "Unsigned build for LiveContainer. Bundle id com.huangjingtian.openscreens."
-          gh release upload "$TAG" src/OpenScreens.ipa --repo "${{ github.repository }}" --clobber
+          cp src/OpenScreens.ipa "src/OpenScreens-${{ matrix.runner }}.ipa"
+          gh release upload "$TAG" "src/OpenScreens-${{ matrix.runner }}.ipa" --repo "${{ github.repository }}" --clobber
       - name: Publish build log on failure
         if: failure()
         env:
