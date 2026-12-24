@@ -7,13 +7,17 @@ on:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - name: Clone OpenScreens
         run: git clone --depth 1 https://github.com/burakgon/OpenScreens.git src
-      - name: Select Xcode 27.2
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1); echo "using $X"
+          sudo xcode-select -s "$X"
+          xcodebuild -version
       - name: Patch bundle id and drop iCloud entitlement
         working-directory: src
         run: |
@@ -27,14 +31,14 @@ jobs:
             -project OpenScreens.xcodeproj \
             -scheme "OpenScreens iOS" \
             -destination "generic/platform=iOS" \
-            -derivedDataPath build \
+            -derivedDataPath "$PWD/build" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" 2>&1 | tee build.log
       - name: Package IPA
         working-directory: src
         run: |
-          APP=$(find build -name "OpenScreens.app" -path "*iphoneos*" | head -1); echo "found: $APP"; find build -name "*.app" | head
+          find build -name "*.app" | head -20; APP=$(find build -name "OpenScreens.app" | head -1); echo "found: $APP"; test -n "$APP"
           echo "APP=$APP"
           ls -la "$APP"
           file "$APP/OpenScreens"
