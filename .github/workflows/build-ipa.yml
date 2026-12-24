@@ -7,7 +7,11 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Clone OpenScreens
@@ -22,12 +26,13 @@ jobs:
         working-directory: src
         run: |
           sed -i '' 's/com.burakgon.openscreens/com.huangjingtian.openscreens/' Config/Base.xcconfig
-          # Older Swift (macos-26 runner Xcode) cannot resolve local var
-          # groupTags shadowing method groupTags(for:) in availableTags.
-          # Rename the local variable; behaviour unchanged.
           F=Packages/OpenScreensKit/Sources/OpenScreensCore/Store/LibraryStore.swift
           sed -i '' 's/let groupTags = group(of: computer)/let ownGroupTags = group(of: computer)/; s/Set(groupTags\.map/Set(ownGroupTags.map/; s/return (group: groupTags,/return (group: ownGroupTags,/' "$F"
           grep -n "ownGroupTags" "$F"
+          G=Packages/OpenScreensKit/Sources/OpenScreensCore/RDP/RDPSessionDriver.swift
+          sed -i '' 's/UInt32(source\[i \* 4\])/UInt32(source.load(fromByteOffset: i * 4, as: UInt8.self))/; s/UInt32(source\[i \* 4 + 1\])/UInt32(source.load(fromByteOffset: i * 4 + 1, as: UInt8.self))/; s/UInt32(source\[i \* 4 + 2\])/UInt32(source.load(fromByteOffset: i * 4 + 2, as: UInt8.self))/; s/destination\[i \* bytesPerPixel + byte\] = UInt8(truncatingIfNeeded: value >> UInt32(shift))/destination.storeBytes(of: UInt8(truncatingIfNeeded: value >> UInt32(shift)), toByteOffset: i * bytesPerPixel + byte, as: UInt8.self)/' "$G"
+          grep -n "load(fromByteOffset: i \* 4" "$G"
+          grep -n "storeBytes" "$G"
           printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > Apps/iOS/OpenScreens.entitlements
       - name: Build unsigned for device
         working-directory: src
@@ -62,16 +67,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "openscreens-${{ github.run_number }}" src/OpenScreens.ipa \
-            --repo "${{ github.repository }}" \
-            --title "OpenScreens unsigned IPA" \
-            --notes "Unsigned build for LiveContainer. Bundle id com.huangjingtian.openscreens."
+          TAG="openscreens-${{ github.run_number }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "${{ github.repository }}" \
+              --title "OpenScreens unsigned IPA" \
+              --notes "Unsigned build for LiveContainer. Bundle id com.huangjingtian.openscreens."
+          gh release upload "$TAG" src/OpenScreens.ipa --repo "${{ github.repository }}" --clobber
       - name: Publish build log on failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           { grep -E "error:" src/build.log | head -50; echo ---TAIL---; tail -200 src/build.log; } > build-tail.log 2>/dev/null || echo "no build.log" > build-tail.log
-          gh release create "openscreens-log-${{ github.run_number }}" build-tail.log --repo "${{ github.repository }}" --title "OpenScreens build log" --notes "failure log" || true
+          TAG="openscreens-log-${{ github.run_number }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "OpenScreens build log" --notes "failure log" || true
+          gh release upload "$TAG" build-tail.log --repo "${{ github.repository }}" --clobber || true
 permissions:
   contents: write
